@@ -186,7 +186,7 @@ def _build_repository_context_sync(
     from app.rag.context_builder import ContextBuilder
     from app.rag.dependencies import DependencyAnalyzer
     from app.rag.loader import RepositoryLoader
-    from app.rag.retriever import BM25Retriever, DiffQueryExtractor
+    from app.rag.retriever import BM25Retriever, DiffQueryExtractor, HybridRetriever
 
     settings = get_settings()
     loader = RepositoryLoader(
@@ -197,15 +197,38 @@ def _build_repository_context_sync(
         snapshot_mode=snapshot_mode,
     )
     chunker = CodeChunker()
+    cache = _get_repo_cache(getattr(settings, "RAG_CACHE_SIZE", 16))
+    retrieval_mode = getattr(settings, "RAG_RETRIEVAL_MODE", "bm25")
+    embedding_model = getattr(settings, "RAG_EMBEDDING_MODEL", "gemini-embedding-001")
+    embedding_timeout = getattr(settings, "RAG_EMBEDDING_TIMEOUT", 8.0)
+
+    def make_retriever():
+        if retrieval_mode == "hybrid":
+            return HybridRetriever(
+                embedding_model=embedding_model,
+                api_key=os.getenv("GEMINI_API_KEY") or getattr(settings, "GEMINI_API_KEY", ""),
+                timeout_seconds=embedding_timeout,
+                embedding_cache=cache.get_chunk_embeddings,
+            )
+        return BM25Retriever()
+
     if snapshot_mode:
         # Extracted PR snapshots are isolated per-review temp dirs; index directly without caching temp paths.
         files = loader.load_files()
         chunks = chunker.chunk_files(files)
-        retriever = BM25Retriever()
+        retriever = make_retriever()
         retriever.index(chunks)
     else:
-        cache = _get_repo_cache(getattr(settings, "RAG_CACHE_SIZE", 16))
-        cached = cache.get_or_build(loader, chunker, BM25Retriever)
+        cached = cache.get_or_build(
+            loader,
+            chunker,
+            make_retriever,
+            extra_config={
+                "retrieval_mode": retrieval_mode,
+                "embedding_model": embedding_model,
+                "embedding_timeout": embedding_timeout,
+            },
+        )
         files = list(cached.files)
         chunks = list(cached.chunks)
         retriever = cached.retriever

@@ -57,10 +57,15 @@ Configure environment variables directly or in a local `.env` file:
 | `RAG_MAX_FILES` | No | `500` | Max indexed files per repository |
 | `RAG_MAX_TOTAL_BYTES` | No | `2000000` | Max total indexed bytes per repository |
 | `RAG_CACHE_SIZE` | No | `16` | In-memory LRU cache entries for clean commits (`0` disables) |
+| `RAG_RETRIEVAL_MODE` | No | `bm25` | `bm25` or `hybrid` (BM25 + Gemini semantic retrieval) |
+| `RAG_EMBEDDING_MODEL` | No | `gemini-embedding-001` | Gemini embedding model, such as `text-embedding-004` |
+| `RAG_EMBEDDING_TIMEOUT` | No | `8` | Maximum seconds for each embedding API request |
 | `RAG_ALLOW_PRIVATE_REPOS` | No | `false` | Explicit authorization to send private repo snapshots to Gemini |
 
 `multi_agent` runs three specialized model calls. `single_call` requests a
 structured response containing all three review sections in one model call.
+Hybrid retrieval is opt-in. If Gemini embeddings fail or time out, retrieval
+falls back to BM25; chunk vectors are reused through the repository LRU cache.
 
 ## Local CLI review
 

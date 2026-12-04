@@ -12,9 +12,10 @@ import hashlib
 import json
 import logging
 import threading
+from array import array
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 from app.rag.chunker import CodeChunker
 from app.rag.loader import RepositoryLoader
@@ -22,6 +23,8 @@ from app.rag.models import CodeChunk, LoadedFile
 from app.rag.retriever import BM25Retriever, BaseRetriever
 
 logger = logging.getLogger(__name__)
+
+_MAX_CACHED_EMBEDDINGS = 512
 
 
 @dataclass(frozen=True)
@@ -70,6 +73,7 @@ class RepositoryIndexCache:
         self.max_entries = max_entries
         self._lock = threading.RLock()
         self._entries: OrderedDict[tuple[str, str, str], CachedRepoIndex] = OrderedDict()
+        self._embedding_entries: OrderedDict[tuple[str, str], array] = OrderedDict()
         self.hits = 0
         self.misses = 0
         self.bypasses = 0
@@ -77,6 +81,7 @@ class RepositoryIndexCache:
     def clear(self) -> None:
         with self._lock:
             self._entries.clear()
+            self._embedding_entries.clear()
             self.hits = 0
             self.misses = 0
             self.bypasses = 0
@@ -84,6 +89,45 @@ class RepositoryIndexCache:
     def __len__(self) -> int:
         with self._lock:
             return len(self._entries)
+
+    def get_chunk_embeddings(
+        self,
+        model: str,
+        texts: Sequence[str],
+        embed_texts: Callable[[Sequence[str]], Sequence[Sequence[float]]],
+    ) -> list[Sequence[float]]:
+        """Returns cached chunk vectors and embeds only cache misses."""
+        keys = [(model, hashlib.sha256(text.encode("utf-8")).hexdigest()) for text in texts]
+        if self.max_entries == 0:
+            return list(embed_texts(texts))
+
+        with self._lock:
+            vectors = {key: self._embedding_entries[key] for key in set(keys) if key in self._embedding_entries}
+            for key in vectors:
+                self._embedding_entries.move_to_end(key)
+
+        missing: dict[tuple[str, str], str] = {}
+        for key, text in zip(keys, texts):
+            if key not in vectors:
+                missing.setdefault(key, text)
+
+        if missing:
+            embedded = embed_texts(list(missing.values()))
+            if len(embedded) != len(missing):
+                raise ValueError("Embedding client returned an unexpected number of vectors")
+            new_vectors = {
+                key: array("f", vector)
+                for key, vector in zip(missing, embedded)
+            }
+            with self._lock:
+                for key, vector in new_vectors.items():
+                    self._embedding_entries[key] = vector
+                    self._embedding_entries.move_to_end(key)
+                    vectors[key] = vector
+                while len(self._embedding_entries) > _MAX_CACHED_EMBEDDINGS:
+                    self._embedding_entries.popitem(last=False)
+
+        return [vectors[key] for key in keys]
 
     def get_or_build(
         self,

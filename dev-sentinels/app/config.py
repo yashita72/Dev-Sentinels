@@ -84,6 +84,20 @@ class Settings(BaseSettings):
         le=256,
         description="Maximum number of clean commit repository indexes cached in memory (0 disables caching)",
     )
+    RAG_RETRIEVAL_MODE: Literal["bm25", "hybrid"] = Field(
+        default="bm25",
+        description="Retrieval mode: BM25 only or BM25 + Gemini semantic search",
+    )
+    RAG_EMBEDDING_MODEL: str = Field(
+        default="gemini-embedding-001",
+        description="Gemini embedding model (for example gemini-embedding-001 or text-embedding-004)",
+    )
+    RAG_EMBEDDING_TIMEOUT: float = Field(
+        default=8.0,
+        gt=0,
+        le=60,
+        description="Maximum seconds to wait for each Gemini embedding request",
+    )
     RAG_ALLOW_PRIVATE_REPOS: bool = Field(
         default=False,
         description="Explicit authorization required to send private repository context to external AI services",

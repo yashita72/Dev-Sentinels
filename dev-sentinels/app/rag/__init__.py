@@ -14,7 +14,7 @@ from app.rag.models import (
     RetrievalQuery,
     RetrievalResult,
 )
-from app.rag.retriever import BaseRetriever, BM25Retriever, DiffQueryExtractor, tokenize_code
+from app.rag.retriever import BaseRetriever, BM25Retriever, DiffQueryExtractor, HybridRetriever, tokenize_code
 
 __all__ = [
     "BM25Retriever",
@@ -28,6 +28,7 @@ __all__ = [
     "DependencyFinding",
     "DependencyReport",
     "DiffQueryExtractor",
+    "HybridRetriever",
     "LoadedFile",
     "RepositoryIndexCache",
     "RepositoryLoader",

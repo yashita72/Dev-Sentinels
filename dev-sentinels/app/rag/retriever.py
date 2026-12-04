@@ -1,21 +1,27 @@
-"""
-Lightweight BM25 Retrieval Engine and Diff Query Extractor for Dev-Sentinels.
-
-Provides a pure-Python BM25 implementation with modular BaseRetriever
-abstractions so semantic embeddings / FAISS can be added in the future
-without changing downstream consumers.
-"""
+"""BM25 and optional Gemini hybrid retrieval, plus diff query extraction."""
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 from abc import ABC, abstractmethod
 from collections import Counter
 from pathlib import PurePosixPath
-from typing import Sequence
+from typing import Callable, Protocol, Sequence
 
 from app.rag.models import CodeChunk, RetrievalQuery, RetrievalResult
+
+logger = logging.getLogger(__name__)
+
+
+class EmbeddingClient(Protocol):
+    def embed_documents(
+        self, texts: list[str], *, task_type: str
+    ) -> list[list[float]]: ...
+
+    def embed_query(self, text: str, *, task_type: str) -> list[float]: ...
+
 
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{1,}")
 _CAMEL_SPLIT_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
@@ -295,3 +301,171 @@ class BM25Retriever(BaseRetriever):
 
         scored.sort(key=lambda r: (-r.score, r.chunk.file_path, r.chunk.start_line))
         return scored[:top_k]
+
+
+class HybridRetriever(BaseRetriever):
+    """BM25 and Gemini embedding retrieval combined with reciprocal rank fusion."""
+
+    def __init__(
+        self,
+        *,
+        embedding_model: str = "gemini-embedding-001",
+        api_key: str = "",
+        timeout_seconds: float = 8.0,
+        embedding_client: EmbeddingClient | None = None,
+        embedding_cache: Callable[
+            [str, Sequence[str], Callable[[Sequence[str]], Sequence[Sequence[float]]]],
+            Sequence[Sequence[float]],
+        ]
+        | None = None,
+        rrf_k: int = 60,
+    ) -> None:
+        if timeout_seconds <= 0:
+            raise ValueError("timeout_seconds must be greater than 0")
+        if rrf_k < 0:
+            raise ValueError("rrf_k must be non-negative")
+        self.embedding_model = embedding_model
+        self.api_key = api_key
+        self.timeout_seconds = timeout_seconds
+        self._embedding_client = embedding_client
+        self._embedding_cache = embedding_cache
+        self.rrf_k = rrf_k
+        self._bm25 = BM25Retriever()
+        self._chunks: list[CodeChunk] = []
+        self._chunk_embeddings: list[Sequence[float]] = []
+        self._semantic_available = False
+
+    def _client(self) -> EmbeddingClient:
+        if self._embedding_client is None:
+            from langchain_google_genai import GoogleGenerativeAIEmbeddings
+
+            self._embedding_client = GoogleGenerativeAIEmbeddings(
+                model=self.embedding_model,
+                google_api_key=self.api_key,
+                request_options={"timeout": self.timeout_seconds},
+            )
+        return self._embedding_client
+
+    @staticmethod
+    def _chunk_text(chunk: CodeChunk) -> str:
+        return "\n".join(
+            (
+                f"File: {chunk.file_path}",
+                f"Symbol: {chunk.symbol_name or ''}",
+                f"Imports: {' '.join(chunk.imports)}",
+                f"Calls: {' '.join(chunk.calls)}",
+                chunk.content,
+            )
+        )
+
+    def _embed_documents(self, texts: Sequence[str]) -> Sequence[Sequence[float]]:
+        return self._client().embed_documents(list(texts), task_type="RETRIEVAL_DOCUMENT")
+
+    def index(self, chunks: Sequence[CodeChunk]) -> None:
+        self._chunks = list(chunks)
+        self._bm25.index(chunks)
+        self._chunk_embeddings = []
+        self._semantic_available = False
+        if not self._chunks:
+            return
+
+        texts = [self._chunk_text(chunk) for chunk in self._chunks]
+        try:
+            vectors = (
+                self._embedding_cache(self.embedding_model, texts, self._embed_documents)
+                if self._embedding_cache is not None
+                else self._embed_documents(texts)
+            )
+            if len(vectors) != len(self._chunks) or not vectors or not vectors[0]:
+                raise ValueError("Embedding client returned invalid chunk vectors")
+            dimensions = len(vectors[0])
+            if any(len(vector) != dimensions for vector in vectors):
+                raise ValueError("Embedding client returned vectors with inconsistent dimensions")
+            self._chunk_embeddings = vectors
+            self._semantic_available = True
+        except Exception as exc:
+            logger.warning(
+                "Gemini chunk embedding failed; using BM25 retrieval (%s)",
+                type(exc).__name__,
+            )
+
+    @staticmethod
+    def _cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:
+        if len(left) != len(right):
+            raise ValueError("Query and chunk embedding dimensions do not match")
+        dot = sum(a * b for a, b in zip(left, right))
+        left_norm = math.sqrt(sum(value * value for value in left))
+        right_norm = math.sqrt(sum(value * value for value in right))
+        if left_norm == 0 or right_norm == 0:
+            return 0.0
+        return dot / (left_norm * right_norm)
+
+    def retrieve(self, query: RetrievalQuery, *, top_k: int = 8) -> list[RetrievalResult]:
+        if top_k <= 0 or not self._chunks:
+            return []
+
+        bm25_results = self._bm25.retrieve(query, top_k=len(self._chunks))
+        if not self._semantic_available:
+            return bm25_results[:top_k]
+
+        query_text = "\n".join(
+            (
+                query.raw_diff,
+                "Changed files: " + " ".join(query.changed_files),
+                "Changed symbols: " + " ".join(query.changed_symbols),
+                "Imported modules: " + " ".join(query.imported_modules),
+                "Keywords: " + " ".join(query.keywords),
+            )
+        )
+        try:
+            query_vector = self._client().embed_query(query_text, task_type="RETRIEVAL_QUERY")
+            semantic_ranking = sorted(
+                range(len(self._chunks)),
+                key=lambda idx: (
+                    -self._cosine_similarity(query_vector, self._chunk_embeddings[idx]),
+                    self._chunks[idx].file_path,
+                    self._chunks[idx].start_line,
+                ),
+            )
+            unique_ranking: list[int] = []
+            seen_ids: set[str] = set()
+            for idx in semantic_ranking:
+                chunk_id = self._chunks[idx].chunk_id
+                if chunk_id not in seen_ids:
+                    seen_ids.add(chunk_id)
+                    unique_ranking.append(idx)
+            semantic_ranking = unique_ranking
+        except Exception as exc:
+            logger.warning(
+                "Gemini query embedding failed; using BM25 retrieval (%s)",
+                type(exc).__name__,
+            )
+            return bm25_results[:top_k]
+
+        fused_scores: dict[str, float] = {}
+        reasons: dict[str, list[str]] = {}
+        chunks_by_id = {chunk.chunk_id: chunk for chunk in self._chunks}
+
+        for rank, result in enumerate(bm25_results, start=1):
+            chunk_id = result.chunk.chunk_id
+            fused_scores[chunk_id] = fused_scores.get(chunk_id, 0.0) + 1.0 / (self.rrf_k + rank)
+            reasons.setdefault(chunk_id, []).extend(result.match_reasons)
+
+        for rank, idx in enumerate(semantic_ranking, start=1):
+            chunk = self._chunks[idx]
+            fused_scores[chunk.chunk_id] = fused_scores.get(chunk.chunk_id, 0.0) + 1.0 / (
+                self.rrf_k + rank
+            )
+            reasons.setdefault(chunk.chunk_id, []).append("semantic_match")
+
+        fused = [
+            RetrievalResult(
+                chunk=chunks_by_id[chunk_id],
+                score=score,
+                match_reasons=tuple(dict.fromkeys(reasons[chunk_id])),
+            )
+            for chunk_id, score in fused_scores.items()
+            if chunk_id in chunks_by_id
+        ]
+        fused.sort(key=lambda result: (-result.score, result.chunk.file_path, result.chunk.start_line))
+        return fused[:top_k]

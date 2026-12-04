@@ -25,6 +25,8 @@ def test_model_defaults_and_retry_range():
     assert settings.GEMINI_FALLBACK_MODEL == "gemini-3.5-flash"
     assert settings.LLM_MAX_RETRIES == 3
     assert settings.REVIEW_MODE == "multi_agent"
+    assert settings.RAG_RETRIEVAL_MODE == "bm25"
+    assert settings.RAG_EMBEDDING_MODEL == "gemini-embedding-001"
     with pytest.raises(ValueError):
         Settings(_env_file=None, GEMINI_API_KEY="test-api-key", LLM_MAX_RETRIES=7)
 
