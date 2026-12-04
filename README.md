@@ -12,16 +12,19 @@ Dev-Sentinels is an open-source AI code review tool for GitHub pull requests and
 
 ```mermaid
 flowchart LR
-    Input[GitHub Webhook / Local CLI] --> API[FastAPI]
-    API --> Workflow[LangGraph Sentinel Workflow]
+    Input[GitHub Webhook / Local CLI] --> API[FastAPI / CLI]
+    API --> RAG[Optional RAG Context Node<br/>BM25 + AST + Dependencies]
+    RAG --> Workflow[LangGraph Sentinel Workflow]
     Workflow --> Bug[Bug Review]
     Workflow --> Security[Security Review]
     Workflow --> Refactor[Refactoring Review]
     Bug --> Gemini[Gemini 3.5]
     Security --> Gemini
     Refactor --> Gemini
-    Gemini --> Comment[GitHub PR Comment]
+    Gemini --> Comment[GitHub PR Comment / Stdout]
 ```
+
+> **Backward compatibility:** Repository-aware context retrieval is **disabled by default** (`REPO_CONTEXT_ENABLED=false`). Existing diff-only CLI and webhook workflows continue to work unchanged, and any retrieval failure falls back gracefully to diff-only review.
 
 ## Example review
 
@@ -84,6 +87,13 @@ Or provide a unified diff:
 python -m app.cli review --diff-file path/to/change.diff
 ```
 
+To enable optional **repository-aware RAG context** (Python AST chunking, BM25 retrieval of callers/tests, and best-effort dependency analysis):
+
+```bash
+python -m app.cli review --enable-repo-context
+python -m app.cli review --repo-path /path/to/repo --diff-file path/to/change.diff --enable-repo-context
+```
+
 ### Webhook Server Mode
 
 For GitHub integration, also set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET` in
@@ -98,13 +108,25 @@ Configure a GitHub **pull_request** webhook to send requests to
 `synchronize`, and `reopened` actions. The health endpoint is available at
 `http://localhost:8000/health`.
 
-### Tests
+### Tests & Evaluation
 
 From `dev-sentinels/`, run:
 
 ```bash
 python -m pytest
+python -m tests.eval_rag
 ```
+
+On the 7-case synthetic evaluation suite (`tests/eval_rag.py`, with mocked Gemini responses):
+- **Retrieval recall**: `1.0` | **Dependency precision / recall / F1**: `1.0 / 1.0 / 1.0` (0.0 FPR)
+- **Average retrieval latency**: `~130 ms` | **LLM calls**: unchanged (`21` vs `21` in `multi_agent` mode)
+- **Live Gemini accuracy**: unverified in automated evaluation (mocked LLM calls).
+
+### Known Limitations & Privacy
+
+- Python AST chunking and signature-mismatch detection apply to Python; other languages use line-based chunking and lexical BM25 retrieval.
+- Dynamic Python patterns (`*args`/`**kwargs`, reflection, inheritance overrides) are not statically resolved.
+- For GitHub webhooks, private repository snapshot retrieval is blocked unless `RAG_ALLOW_PRIVATE_REPOS=true` is explicitly set (existing diff-only PR review still runs normally). Secrets matching common patterns are redacted before external LLM calls.
 
 ## Roadmap & Contributing
 

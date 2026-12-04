@@ -43,6 +43,52 @@ class Settings(BaseSettings):
     APP_PORT: int = Field(default=8000, description="Port for FastAPI server")
     DEBUG: bool = Field(default=False, description="Debug mode flag")
 
+    # Repository-Aware RAG Configurations (disabled by default)
+    REPO_CONTEXT_ENABLED: bool = Field(
+        default=False,
+        description="Enable repository-aware RAG context retrieval during code reviews",
+    )
+    RAG_TOP_K: int = Field(
+        default=8,
+        ge=1,
+        le=50,
+        description="Maximum number of repository code chunks retrieved per review",
+    )
+    RAG_MAX_CONTEXT_CHARS: int = Field(
+        default=12000,
+        ge=500,
+        le=100000,
+        description="Maximum character budget for formatted repository context",
+    )
+    RAG_MAX_FILE_BYTES: int = Field(
+        default=200000,
+        ge=1024,
+        le=5000000,
+        description="Maximum size in bytes for any single indexed repository file",
+    )
+    RAG_MAX_FILES: int = Field(
+        default=500,
+        ge=1,
+        le=5000,
+        description="Maximum number of files loaded from a repository",
+    )
+    RAG_MAX_TOTAL_BYTES: int = Field(
+        default=2000000,
+        ge=10000,
+        le=50000000,
+        description="Maximum total bytes loaded from a repository",
+    )
+    RAG_CACHE_SIZE: int = Field(
+        default=16,
+        ge=0,
+        le=256,
+        description="Maximum number of clean commit repository indexes cached in memory (0 disables caching)",
+    )
+    RAG_ALLOW_PRIVATE_REPOS: bool = Field(
+        default=False,
+        description="Explicit authorization required to send private repository context to external AI services",
+    )
+
 
 @lru_cache()
 def get_settings() -> Settings:

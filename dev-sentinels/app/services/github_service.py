@@ -5,16 +5,23 @@ Handles interaction with GitHub REST API:
 - Posting review comments to Pull Requests
 """
 
+import io
 import logging
+import re
+import tarfile
+from pathlib import Path, PurePosixPath
 from typing import Optional
 import httpx
 
 from app.config import get_settings
+from app.rag.loader import is_sensitive_or_excluded_path
 from app.services.diff_filter import filter_review_diff
 
 logger = logging.getLogger(__name__)
 REVIEW_MARKER = "<!-- devsentinels-review -->"
 GITHUB_API_URL = "https://api.github.com"
+_REPO_FULL_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+_GIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 
 
 class GitHubService:
@@ -143,4 +150,127 @@ class GitHubService:
                 err,
             )
             return False
+
+    @staticmethod
+    def _safe_extract_tarball(
+        archive_bytes: bytes,
+        target_dir: Path,
+        *,
+        max_files: int = 500,
+        max_file_bytes: int = 200_000,
+        max_total_bytes: int = 2_000_000,
+    ) -> Path:
+        """
+        Safely extracts a GitHub repository tarball into `target_dir`,
+        rejecting symlinks, hardlinks, special files, path traversal, and
+        sensitive/excluded paths, while enforcing file count and size limits.
+        """
+        resolved_root = target_dir.resolve()
+        extracted_files = 0
+        extracted_bytes = 0
+
+        with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:gz") as tf:
+            for member in tf.getmembers():
+                # Reject symlinks, hardlinks, FIFOs, devices
+                if member.issym() or member.islnk() or not (member.isreg() or member.isdir()):
+                    logger.warning("Rejected unsafe tar member type: %s", member.name)
+                    continue
+
+                raw_name = member.name.replace("\\", "/")
+                if "\x00" in raw_name or raw_name.startswith("/") or ":" in raw_name:
+                    raise ValueError(f"Unsafe archive member path: {member.name}")
+
+                parts = PurePosixPath(raw_name).parts
+                if ".." in parts:
+                    raise ValueError(f"Archive path traversal detected: {member.name}")
+
+                # GitHub tarballs wrap files in a single top-level directory
+                if len(parts) <= 1:
+                    continue
+                rel_parts = parts[1:]
+                rel_posix = "/".join(rel_parts)
+
+                if member.isdir():
+                    continue
+
+                if is_sensitive_or_excluded_path(rel_posix):
+                    continue
+
+                if member.size <= 0 or member.size > max_file_bytes:
+                    continue
+
+                if extracted_files >= max_files:
+                    logger.info("Reached snapshot max_files limit (%d).", max_files)
+                    break
+                if extracted_bytes + member.size > max_total_bytes:
+                    logger.info("Reached snapshot max_total_bytes limit (%d).", max_total_bytes)
+                    break
+
+                dest_path = (resolved_root / rel_posix).resolve()
+                if not dest_path.is_relative_to(resolved_root):
+                    raise ValueError(f"Archive extraction escaped target directory: {member.name}")
+
+                extracted_stream = tf.extractfile(member)
+                if extracted_stream is None:
+                    continue
+                data = extracted_stream.read(max_file_bytes + 1)
+                if len(data) > max_file_bytes:
+                    continue
+
+                dest_path.parent.mkdir(parents=True, exist_ok=True)
+                dest_path.write_bytes(data)
+                extracted_files += 1
+                extracted_bytes += len(data)
+
+        return resolved_root
+
+    async def fetch_repo_snapshot(
+        self,
+        repo_full_name: str,
+        ref_sha: str,
+        target_dir: Path,
+        *,
+        max_files: int = 500,
+        max_file_bytes: int = 200_000,
+        max_total_bytes: int = 2_000_000,
+        max_archive_bytes: int = 20_000_000,
+    ) -> Path:
+        """
+        Downloads and safely extracts an authorized GitHub repository tarball
+        for the exact commit SHA into `target_dir`.
+        """
+        if not _REPO_FULL_NAME_RE.match(repo_full_name):
+            raise ValueError(f"Invalid repository identifier: {repo_full_name}")
+        if not _GIT_SHA_RE.match(ref_sha):
+            raise ValueError(f"Invalid commit SHA: {ref_sha}")
+
+        url = f"{GITHUB_API_URL}/repos/{repo_full_name}/tarball/{ref_sha}"
+        chunks: list[bytes] = []
+        total_downloaded = 0
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as http_client:
+            async with http_client.stream("GET", url, headers=self._api_headers()) as response:
+                if response.status_code != 200:
+                    logger.error(
+                        "Failed to fetch repository snapshot for %s@%s: Status %s",
+                        repo_full_name,
+                        ref_sha[:12],
+                        response.status_code,
+                    )
+                    response.raise_for_status()
+                async for chunk in response.aiter_bytes(chunk_size=65536):
+                    total_downloaded += len(chunk)
+                    if total_downloaded > max_archive_bytes:
+                        raise ValueError(
+                            f"Repository archive exceeds max_archive_bytes ({total_downloaded} > {max_archive_bytes})"
+                        )
+                    chunks.append(chunk)
+        archive_bytes = b"".join(chunks)
+
+        return self._safe_extract_tarball(
+            archive_bytes,
+            target_dir,
+            max_files=max_files,
+            max_file_bytes=max_file_bytes,
+            max_total_bytes=max_total_bytes,
+        )
 

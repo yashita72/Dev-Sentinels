@@ -38,6 +38,7 @@ From `dev-sentinels/`, pass a unified diff file or review the current working tr
 ```bash
 python -m app.cli review --diff-file path/to/change.diff
 python -m app.cli review
+python -m app.cli review --enable-repo-context
 ```
 
 The CLI calls Gemini directly and does not require a webhook server, ngrok, or

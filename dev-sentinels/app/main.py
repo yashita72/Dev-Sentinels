@@ -4,7 +4,9 @@ Sets up middlewares, life-cycle, background tasks, and webhook endpoints.
 """
 
 import logging
+import tempfile
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI, Request, Header, HTTPException, BackgroundTasks, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -59,9 +61,13 @@ async def process_pr_review_task(
     pr_number: int,
     pr_title: str,
     pr_author: str,
+    head_repo_full_name: str = "",
+    head_sha: str = "",
+    is_private: bool = False,
 ):
     """
-    Background worker task to fetch PR diff, run LangGraph agents, and post review comments.
+    Background worker task to fetch PR diff, optionally acquire an isolated
+    repository snapshot, run LangGraph agents, and post review comments.
     """
     logger.info(f"Starting analysis for PR #{pr_number} in '{repo_full_name}'")
     try:
@@ -71,22 +77,63 @@ async def process_pr_review_task(
             logger.info(f"Diff for PR #{pr_number} is empty. Skipping analysis.")
             return
 
-        # Step 2: Initialize State and Execute LangGraph multi-agent workflow
-        initial_state: PRReviewState = {
-            "repo_name": repo_full_name,
-            "pr_number": pr_number,
-            "pr_title": pr_title,
-            "pr_author": pr_author,
-            "diff_text": diff_text,
-            "bug_review": None,
-            "security_review": None,
-            "refactoring_review": None,
-            "final_summary": None,
-            "error": None,
-        }
+        settings = get_settings()
+        should_fetch_snapshot = bool(
+            getattr(settings, "REPO_CONTEXT_ENABLED", False) and head_sha
+        )
+        if should_fetch_snapshot and is_private and not getattr(settings, "RAG_ALLOW_PRIVATE_REPOS", False):
+            logger.warning(
+                "Skipping repository context retrieval for private repository %s#%s: "
+                "RAG_ALLOW_PRIVATE_REPOS is disabled.",
+                repo_full_name,
+                pr_number,
+            )
+            should_fetch_snapshot = False
 
-        logger.info(f"Invoking LangGraph Multi-Agent workflow for PR #{pr_number}...")
-        graph_result = await review_graph.ainvoke(initial_state)
+        snapshot_repo = head_repo_full_name or repo_full_name
+
+        # Step 2: Optionally acquire isolated PR head snapshot and run LangGraph workflow
+        with tempfile.TemporaryDirectory(prefix="devsentinels-snap-") as tmp_dir:
+            repo_path: str | None = None
+            if should_fetch_snapshot:
+                try:
+                    await github_service.fetch_repo_snapshot(
+                        snapshot_repo,
+                        head_sha,
+                        Path(tmp_dir),
+                        max_files=getattr(settings, "RAG_MAX_FILES", 500),
+                        max_file_bytes=getattr(settings, "RAG_MAX_FILE_BYTES", 200_000),
+                        max_total_bytes=getattr(settings, "RAG_MAX_TOTAL_BYTES", 2_000_000),
+                    )
+                    repo_path = tmp_dir
+                except Exception as exc:
+                    logger.warning(
+                        "Repository snapshot acquisition failed for %s#%s (%s); "
+                        "falling back to diff-only review.",
+                        repo_full_name,
+                        pr_number,
+                        type(exc).__name__,
+                    )
+
+            initial_state: PRReviewState = {
+                "repo_name": repo_full_name,
+                "pr_number": pr_number,
+                "pr_title": pr_title,
+                "pr_author": pr_author,
+                "diff_text": diff_text,
+                "bug_review": None,
+                "security_review": None,
+                "refactoring_review": None,
+                "final_summary": None,
+                "error": None,
+                "repo_path": repo_path,
+                "snapshot_mode": bool(repo_path),
+                "is_private": is_private,
+                "enable_repo_context": bool(repo_path),
+            }
+
+            logger.info(f"Invoking LangGraph Multi-Agent workflow for PR #{pr_number}...")
+            graph_result = await review_graph.ainvoke(initial_state)
 
         final_summary = graph_result.get("final_summary")
         if not final_summary:
@@ -191,6 +238,9 @@ async def github_webhook_endpoint(
         pr_number=pr_info.pr_number,
         pr_title=pr_info.pr_title,
         pr_author=pr_info.pr_author,
+        head_repo_full_name=pr_info.head_repo_full_name,
+        head_sha=pr_info.head_sha,
+        is_private=pr_info.is_private,
     )
 
     return {

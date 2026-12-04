@@ -50,6 +50,14 @@ Configure environment variables directly or in a local `.env` file:
 | `APP_HOST` | No | `0.0.0.0` | API bind address |
 | `APP_PORT` | No | `8000` | API port |
 | `DEBUG` | No | `false` | Debug mode |
+| `REPO_CONTEXT_ENABLED` | No | `false` | Enable optional repository-aware RAG context retrieval |
+| `RAG_TOP_K` | No | `8` | Max retrieved code chunks per review (`1-50`) |
+| `RAG_MAX_CONTEXT_CHARS` | No | `12000` | Combined character budget for dependency & retrieved context |
+| `RAG_MAX_FILE_BYTES` | No | `200000` | Max bytes per indexed repository file |
+| `RAG_MAX_FILES` | No | `500` | Max indexed files per repository |
+| `RAG_MAX_TOTAL_BYTES` | No | `2000000` | Max total indexed bytes per repository |
+| `RAG_CACHE_SIZE` | No | `16` | In-memory LRU cache entries for clean commits (`0` disables) |
+| `RAG_ALLOW_PRIVATE_REPOS` | No | `false` | Explicit authorization to send private repo snapshots to Gemini |
 
 `multi_agent` runs three specialized model calls. `single_call` requests a
 structured response containing all three review sections in one model call.
@@ -68,6 +76,14 @@ Or review changes returned by `git diff` in the current repository:
 python -m app.cli review
 ```
 
+To enable repository-aware context retrieval (BM25 + Python AST chunking + best-effort dependency analysis):
+
+```bash
+python -m app.cli review --enable-repo-context
+python -m app.cli review --repo-path /path/to/repo --diff-file path/to/change.diff --enable-repo-context
+python -m app.cli review --no-repo-context
+```
+
 Both CLI modes require `GEMINI_API_KEY`, but do not require GitHub credentials,
 a webhook server, or ngrok.
 
@@ -83,13 +99,16 @@ Configure a GitHub **pull_request** webhook to send events to
 `https://<your-host>/api/webhook/github`. For local webhook testing, expose the
 server using a tunnel such as ngrok. Health check: `http://localhost:8000/health`.
 
-## Tests
+## Tests & Evaluation
 
-Run the tests from this directory:
+Run the tests and synthetic evaluation suite from this directory:
 
 ```bash
 python -m pytest
+python -m tests.eval_rag
 ```
+
+All RAG features are optional (`REPO_CONTEXT_ENABLED=false` by default) and fall back to diff-only review on retrieval errors. For private GitHub repositories, existing diff-only PR review still runs normally, while full repository snapshot context requires `RAG_ALLOW_PRIVATE_REPOS=true`.
 
 ## Contributing
 
