@@ -132,7 +132,8 @@ async def process_pr_review_task(
                 "enable_repo_context": bool(repo_path),
             }
 
-            logger.info(f"Invoking LangGraph Multi-Agent workflow for PR #{pr_number}...")
+            review_mode = settings.REVIEW_MODE.replace("_", " ").title()
+            logger.info("Invoking LangGraph %s workflow for PR #%s...", review_mode, pr_number)
             graph_result = await review_graph.ainvoke(initial_state)
 
         final_summary = graph_result.get("final_summary")

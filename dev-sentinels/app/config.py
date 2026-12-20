@@ -43,9 +43,9 @@ class Settings(BaseSettings):
     APP_PORT: int = Field(default=8000, description="Port for FastAPI server")
     DEBUG: bool = Field(default=False, description="Debug mode flag")
 
-    # Repository-Aware RAG Configurations (disabled by default)
+    # Repository-Aware RAG Configurations
     REPO_CONTEXT_ENABLED: bool = Field(
-        default=False,
+        default=True,
         description="Enable repository-aware RAG context retrieval during code reviews",
     )
     RAG_TOP_K: int = Field(
