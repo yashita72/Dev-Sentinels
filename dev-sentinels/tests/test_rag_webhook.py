@@ -1,4 +1,6 @@
 import asyncio
+import hashlib
+import hmac
 import io
 import os
 import tarfile
@@ -6,6 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi import BackgroundTasks, HTTPException
+from starlette.requests import Request
 
 os.environ.setdefault("GEMINI_API_KEY", "test-api-key")
 
@@ -13,6 +17,59 @@ from app import main
 from app.agents import graph
 from app.services.github_service import GitHubService
 from app.services.webhook_handler import WebhookHandler
+
+
+def test_webhook_handler_rejects_signature_when_secret_is_unset(monkeypatch):
+    monkeypatch.setattr(
+        "app.services.webhook_handler.get_settings",
+        lambda: SimpleNamespace(GITHUB_WEBHOOK_SECRET=""),
+    )
+    handler = WebhookHandler()
+    body = b'{"action":"opened"}'
+    empty_secret_signature = "sha256=" + hmac.new(
+        b"", body, hashlib.sha256
+    ).hexdigest()
+
+    assert not handler.verify_signature(body, empty_secret_signature)
+
+
+@pytest.mark.asyncio
+async def test_github_webhook_rejects_invalid_signature_before_review(monkeypatch):
+    body = b'{"action":"opened"}'
+
+    async def receive():
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    request = Request(
+        {
+            "type": "http",
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/api/webhook/github",
+            "raw_path": b"/api/webhook/github",
+            "query_string": b"",
+            "headers": [],
+            "server": ("test", 80),
+            "client": ("test", 1),
+        },
+        receive,
+    )
+    background_tasks = BackgroundTasks()
+    monkeypatch.setattr(main.webhook_handler, "verify_signature", lambda *_: False)
+    monkeypatch.setattr(
+        main.webhook_handler,
+        "parse_pull_request_payload",
+        lambda _: pytest.fail("Unauthorized webhook payload was parsed"),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await main.github_webhook_endpoint(
+            request, background_tasks, "sha256=invalid", "pull_request"
+        )
+
+    assert exc_info.value.status_code == 401
+    assert background_tasks.tasks == []
 
 
 def _make_tarball(entries: dict[str, bytes | tuple[str, str]]) -> bytes:
