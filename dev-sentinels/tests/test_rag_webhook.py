@@ -137,10 +137,8 @@ def test_webhook_handler_parses_fork_and_visibility_metadata():
     info = handler.parse_pull_request_payload(payload)
     assert info is not None
     assert info.repo_full_name == "upstream/app"
-    assert info.base_repo_full_name == "upstream/app"
     assert info.head_repo_full_name == "forkuser/app"
     assert info.head_sha == "2222222"
-    assert info.base_sha == "1111111"
     assert info.is_private is True
 
 
@@ -181,6 +179,7 @@ async def test_webhook_fork_pr_fetches_head_repo_snapshot_and_cleans_up(tmp_path
     cfg = _settings(repo_context_enabled=True, allow_private=False)
     monkeypatch.setattr(main, "get_settings", lambda: cfg)
     monkeypatch.setattr(graph, "get_settings", lambda: cfg)
+    monkeypatch.setattr(main, "review_graph", graph.build_review_graph("multi_agent"))
 
     diff = (
         "diff --git a/pricing.py b/pricing.py\n"

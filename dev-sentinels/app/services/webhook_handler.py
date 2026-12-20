@@ -5,7 +5,6 @@ Handles HMAC SHA-256 signature verification and parsing of GitHub webhook events
 
 import hmac
 import hashlib
-import json
 import logging
 from typing import Dict, Any, Optional
 from pydantic import BaseModel, Field
@@ -24,13 +23,9 @@ class PullRequestEventInfo(BaseModel):
     pr_title: str = Field(..., description="PR title")
     pr_author: str = Field(..., description="Username of author who created PR")
     repo_full_name: str = Field(..., description="Full repository name 'owner/repo'")
-    base_repo_full_name: str = Field(default="", description="Base repository 'owner/repo'")
     head_repo_full_name: str = Field(default="", description="Head repository 'owner/repo' (may differ for forks)")
     head_sha: str = Field(default="", description="PR head commit SHA")
-    base_sha: str = Field(default="", description="PR base commit SHA")
     is_private: bool = Field(default=False, description="Whether the target repository is private")
-    clone_url: str = Field(default="", description="Repository clone URL")
-    diff_url: str = Field(default="", description="Direct link to unified diff")
 
 
 class WebhookHandler:
@@ -100,9 +95,7 @@ class WebhookHandler:
             logger.info(f"Ignored pull_request event action: '{action}'")
             return None
 
-        base_info = pr_data.get("base") or {}
         head_info = pr_data.get("head") or {}
-        base_repo = (base_info.get("repo") or {}).get("full_name") or repo_data.get("full_name", "")
         head_repo = (head_info.get("repo") or {}).get("full_name") or ""
 
         return PullRequestEventInfo(
@@ -111,12 +104,8 @@ class WebhookHandler:
             pr_title=pr_data.get("title", ""),
             pr_author=pr_data.get("user", {}).get("login", "unknown"),
             repo_full_name=repo_data.get("full_name", ""),
-            base_repo_full_name=base_repo,
             head_repo_full_name=head_repo,
             head_sha=head_info.get("sha", ""),
-            base_sha=base_info.get("sha", ""),
             is_private=bool(repo_data.get("private", False)),
-            clone_url=repo_data.get("clone_url", ""),
-            diff_url=pr_data.get("diff_url", "")
         )
 
