@@ -55,6 +55,10 @@ class WebhookHandler:
         Returns:
             True if signature matches, False otherwise.
         """
+        if not self.secret:
+            logger.error("GITHUB_WEBHOOK_SECRET is not configured; rejecting webhook request.")
+            return False
+
         if not signature_header:
             logger.warning("Missing X-Hub-Signature-256 header in webhook request.")
             return False
