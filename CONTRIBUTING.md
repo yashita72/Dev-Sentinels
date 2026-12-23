@@ -46,7 +46,15 @@ GitHub credentials.
 
 ## Tests and pull requests
 
-Run the test suite from `dev-sentinels/`:
+Run the same checks as CI from `dev-sentinels/`:
+
+```bash
+python -m pip install ruff==0.16.3
+python -m ruff check .
+python -m ruff format --check .
+```
+
+Then run the tests:
 
 ```bash
 python -m pytest

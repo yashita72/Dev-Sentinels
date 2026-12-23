@@ -35,6 +35,7 @@ class PRReviewState(TypedDict):
     """
     State tracking schema throughout the LangGraph workflow execution.
     """
+
     repo_name: str
     pr_number: int
     pr_title: str
@@ -131,7 +132,9 @@ async def _invoke_with_retry_and_fallback(
             try:
                 llm = _get_llm(model)
                 if structured_output:
-                    response = await llm.with_structured_output(StructuredPRReview).ainvoke(messages)
+                    response = await llm.with_structured_output(StructuredPRReview).ainvoke(
+                        messages
+                    )
                     if isinstance(response, StructuredPRReview):
                         return response
                     return StructuredPRReview.model_validate(response)
@@ -258,13 +261,19 @@ async def retrieve_context_node(state: PRReviewState) -> dict:
     """
     settings = get_settings()
     explicit_flag = state.get("enable_repo_context")
-    enabled = explicit_flag if explicit_flag is not None else getattr(settings, "REPO_CONTEXT_ENABLED", False)
+    enabled = (
+        explicit_flag
+        if explicit_flag is not None
+        else getattr(settings, "REPO_CONTEXT_ENABLED", False)
+    )
     repo_path = state.get("repo_path")
 
     if not enabled or not repo_path:
         return {"repo_context": None, "dependency_analysis": None}
     if state.get("is_private") and not getattr(settings, "RAG_ALLOW_PRIVATE_REPOS", False):
-        logger.warning("Skipping private repository context retrieval: RAG_ALLOW_PRIVATE_REPOS is disabled.")
+        logger.warning(
+            "Skipping private repository context retrieval: RAG_ALLOW_PRIVATE_REPOS is disabled."
+        )
         return {"repo_context": None, "dependency_analysis": None}
 
     try:
@@ -369,20 +378,11 @@ async def aggregator_node(state: PRReviewState, review_mode: Optional[str] = Non
         else:
             statuses[label] = "Action Required"
             if len(review) > 300 or len(review.splitlines()) > 4:
-                review = (
-                    "<details>\n<summary>View details</summary>\n\n"
-                    f"{review}\n\n</details>"
-                )
+                review = f"<details>\n<summary>View details</summary>\n\n{review}\n\n</details>"
             reviews[label] = review
 
-    status_rows = "\n".join(
-        f"| {label} | {statuses[label]} |"
-        for label, _key in categories
-    )
-    sections = "\n\n".join(
-        f"### {label}\n\n{reviews[label]}"
-        for label, _key in categories
-    )
+    status_rows = "\n".join(f"| {label} | {statuses[label]} |" for label, _key in categories)
+    sections = "\n\n".join(f"### {label}\n\n{reviews[label]}" for label, _key in categories)
     markdown_summary = f"""<!-- devsentinels-review -->
 ## DevSentinels PR Review
 
@@ -434,4 +434,3 @@ def build_review_graph(mode: Optional[str] = None):
 
 # Pre-compiled instance ready for execution
 review_graph = build_review_graph()
-

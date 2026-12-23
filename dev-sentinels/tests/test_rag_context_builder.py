@@ -1,4 +1,4 @@
-from app.rag.context_builder import ContextBuilder, redact_secrets, sanitize_untrusted_text
+from app.rag.context_builder import ContextBuilder
 from app.rag.models import CodeChunk, RetrievalResult
 
 

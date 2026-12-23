@@ -100,7 +100,7 @@ class DependencyReport:
 
         from app.rag.context_builder import redact_secrets, sanitize_untrusted_text
 
-        header = "<dependency_analysis trust=\"best_effort_static_analysis\">\n"
+        header = '<dependency_analysis trust="best_effort_static_analysis">\n'
         footer = "</dependency_analysis>"
         body_lines: list[str] = []
         current_len = len(header) + len(footer)
@@ -124,7 +124,9 @@ class DependencyReport:
                 current_len += len(safe_line)
 
         if self.related_tests:
-            tests_line = f"Associated tests: {', '.join(f'`{t}`' for t in self.related_tests[:10])}\n"
+            tests_line = (
+                f"Associated tests: {', '.join(f'`{t}`' for t in self.related_tests[:10])}\n"
+            )
             if current_len + len(tests_line) <= max_chars:
                 body_lines.append(tests_line)
 
@@ -162,9 +164,7 @@ def _extract_signature(
 
     kwonly_names = tuple(kw.arg for kw in args.kwonlyargs)
     req_kwonly = frozenset(
-        kw.arg
-        for kw, default in zip(args.kwonlyargs, args.kw_defaults)
-        if default is None
+        kw.arg for kw, default in zip(args.kwonlyargs, args.kw_defaults) if default is None
     )
     all_names = frozenset(all_pos_names + kwonly_names)
     return SymbolSignature(
@@ -459,7 +459,14 @@ class DependencyAnalyzer:
                         related_tests.append(loc)
 
         # Sort confirmed findings before heuristic ones
-        findings.sort(key=lambda f: (0 if f.confidence == "confirmed" else 1, f.kind, f.source_file, f.source_line))
+        findings.sort(
+            key=lambda f: (
+                0 if f.confidence == "confirmed" else 1,
+                f.kind,
+                f.source_file,
+                f.source_line,
+            )
+        )
         return DependencyReport(findings=findings, related_tests=related_tests)
 
     @staticmethod
@@ -511,7 +518,9 @@ class DependencyAnalyzer:
                 if path and path != "/dev/null":
                     current_file = path
                     changes.setdefault(current_file, {"removed_defs": set(), "added_defs": set()})
-            elif current_file and line.startswith(("+", "-")) and not line.startswith(("+++", "---")):
+            elif (
+                current_file and line.startswith(("+", "-")) and not line.startswith(("+++", "---"))
+            ):
                 m = _DIFF_DEF_RE.match(line) or _DIFF_CLASS_RE.match(line)
                 if m:
                     sign, sym = m.group(1), m.group(2)

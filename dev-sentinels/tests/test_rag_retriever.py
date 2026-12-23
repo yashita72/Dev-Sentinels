@@ -38,10 +38,7 @@ def test_bm25_retrieves_cross_file_callers_and_tests():
             path="app/unrelated.py",
             language="python",
             size_bytes=80,
-            content=(
-                "def format_timestamp(ts: int) -> str:\n"
-                "    return str(ts)\n"
-            ),
+            content=("def format_timestamp(ts: int) -> str:\n    return str(ts)\n"),
         ),
     ]
 

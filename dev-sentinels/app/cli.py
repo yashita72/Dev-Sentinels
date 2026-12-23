@@ -92,7 +92,13 @@ _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 
 def _is_safe_rel_path(rel: str, resolved_root: Path) -> bool:
     """Rejects absolute paths, Windows drive paths, null bytes, and traversal."""
-    if not rel or rel.startswith("/") or "\\" in rel or "\x00" in rel or _WINDOWS_DRIVE_RE.match(rel):
+    if (
+        not rel
+        or rel.startswith("/")
+        or "\\" in rel
+        or "\x00" in rel
+        or _WINDOWS_DRIVE_RE.match(rel)
+    ):
         return False
     parts = PurePosixPath(rel).parts
     if not parts or any(part in ("", ".", "..") for part in parts):
@@ -108,7 +114,16 @@ def _path_in_git_index_or_history(repo_root: Path, rel: str) -> bool:
     """Returns True if `rel` is tracked in the Git index or exists in Git history."""
     try:
         idx_proc = subprocess.run(
-            ["git", "--literal-pathspecs", "-C", str(repo_root), "ls-files", "--error-unmatch", "--", rel],
+            [
+                "git",
+                "--literal-pathspecs",
+                "-C",
+                str(repo_root),
+                "ls-files",
+                "--error-unmatch",
+                "--",
+                rel,
+            ],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -121,7 +136,18 @@ def _path_in_git_index_or_history(repo_root: Path, rel: str) -> bool:
 
     try:
         log_proc = subprocess.run(
-            ["git", "--literal-pathspecs", "-C", str(repo_root), "log", "-n", "1", "--format=%H", "--", rel],
+            [
+                "git",
+                "--literal-pathspecs",
+                "-C",
+                str(repo_root),
+                "log",
+                "-n",
+                "1",
+                "--format=%H",
+                "--",
+                rel,
+            ],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -182,8 +208,12 @@ async def _review(
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Review a local git diff with DevSentinels.")
     subparsers = parser.add_subparsers(dest="command", required=True)
-    review_parser = subparsers.add_parser("review", help="Review a diff file or the current git diff.")
-    review_parser.add_argument("--diff-file", help="Path to a unified diff file; defaults to `git diff`.")
+    review_parser = subparsers.add_parser(
+        "review", help="Review a diff file or the current git diff."
+    )
+    review_parser.add_argument(
+        "--diff-file", help="Path to a unified diff file; defaults to `git diff`."
+    )
     review_parser.add_argument(
         "--repo-path",
         help="Path to the target Git repository root for repository-aware context and git diff.",

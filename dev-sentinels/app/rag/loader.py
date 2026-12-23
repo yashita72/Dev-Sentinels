@@ -349,7 +349,9 @@ class RepositoryLoader:
 
         for rel_path in candidates:
             if len(loaded) >= self.max_files:
-                logger.info("Reached max_files limit (%d); stopping repository load.", self.max_files)
+                logger.info(
+                    "Reached max_files limit (%d); stopping repository load.", self.max_files
+                )
                 break
 
             if is_sensitive_or_excluded_path(rel_path):
