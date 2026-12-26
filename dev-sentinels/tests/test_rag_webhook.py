@@ -26,9 +26,7 @@ def test_webhook_handler_rejects_signature_when_secret_is_unset(monkeypatch):
     )
     handler = WebhookHandler()
     body = b'{"action":"opened"}'
-    empty_secret_signature = "sha256=" + hmac.new(
-        b"", body, hashlib.sha256
-    ).hexdigest()
+    empty_secret_signature = "sha256=" + hmac.new(b"", body, hashlib.sha256).hexdigest()
 
     assert not handler.verify_signature(body, empty_secret_signature)
 
@@ -242,7 +240,9 @@ async def test_webhook_fork_pr_fetches_head_repo_snapshot_and_cleans_up(tmp_path
 
 
 @pytest.mark.asyncio
-async def test_private_repo_blocked_without_authorization_and_snapshot_failure_falls_back(monkeypatch):
+async def test_private_repo_blocked_without_authorization_and_snapshot_failure_falls_back(
+    monkeypatch,
+):
     cfg = _settings(repo_context_enabled=True, allow_private=False)
     monkeypatch.setattr(main, "get_settings", lambda: cfg)
     monkeypatch.setattr(graph, "get_settings", lambda: cfg)
@@ -308,8 +308,18 @@ async def test_concurrent_reviews_are_isolated_and_respect_combined_budget(monke
     monkeypatch.setattr(main, "get_settings", lambda: cfg)
     monkeypatch.setattr(graph, "get_settings", lambda: cfg)
 
-    tar_a = _make_tarball({"mod_a.py": b"def alpha(x, y):\n    return x + y\n", "use_a.py": b"from mod_a import alpha\nalpha(1)\n"})
-    tar_b = _make_tarball({"mod_b.py": b"def beta(x, y):\n    return x * y\n", "use_b.py": b"from mod_b import beta\nbeta(1)\n"})
+    tar_a = _make_tarball(
+        {
+            "mod_a.py": b"def alpha(x, y):\n    return x + y\n",
+            "use_a.py": b"from mod_a import alpha\nalpha(1)\n",
+        }
+    )
+    tar_b = _make_tarball(
+        {
+            "mod_b.py": b"def beta(x, y):\n    return x * y\n",
+            "use_b.py": b"from mod_b import beta\nbeta(1)\n",
+        }
+    )
 
     async def fake_fetch_diff(repo, _pr):
         sym = "alpha" if repo == "org/a" else "beta"

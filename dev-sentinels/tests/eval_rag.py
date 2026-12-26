@@ -127,7 +127,7 @@ EVAL_CASES: tuple[EvalCase, ...] = (
             "app/client.py": "from app.config_loader import get_timeout\n\ndef fetch() -> int:\n    return get_timeout()\n",
         },
         modified_files={
-            "app/config_loader.py": "def get_timeout() -> int:\n    \"\"\"Return default timeout in seconds.\"\"\"\n    return 30\n",
+            "app/config_loader.py": 'def get_timeout() -> int:\n    """Return default timeout in seconds."""\n    return 30\n',
         },
         expected_retrieved_files=("app/client.py",),
         expect_breaking_finding=False,
@@ -239,7 +239,9 @@ async def run_evaluation() -> dict[str, float | int | str]:
                     return "No issues found."
 
                 t0 = time.perf_counter()
-                with patch.object(graph, "_invoke_with_retry_and_fallback", side_effect=spy_diff_llm):
+                with patch.object(
+                    graph, "_invoke_with_retry_and_fallback", side_effect=spy_diff_llm
+                ):
                     await graph.build_review_graph("multi_agent").ainvoke(
                         {**base_state, "enable_repo_context": False}
                     )
@@ -255,7 +257,9 @@ async def run_evaluation() -> dict[str, float | int | str]:
                     return "No issues found."
 
                 t1 = time.perf_counter()
-                with patch.object(graph, "_invoke_with_retry_and_fallback", side_effect=spy_rag_llm):
+                with patch.object(
+                    graph, "_invoke_with_retry_and_fallback", side_effect=spy_rag_llm
+                ):
                     await graph.build_review_graph("multi_agent").ainvoke(
                         {**base_state, "enable_repo_context": True}
                     )
@@ -263,7 +267,9 @@ async def run_evaluation() -> dict[str, float | int | str]:
                 rag_llm_calls += len(r_prompts)
                 rag_prompt_chars.append(r_prompts[0])
 
-    retrieval_recall = (total_hit_retrieval / total_expected_retrieval) if total_expected_retrieval else 1.0
+    retrieval_recall = (
+        (total_hit_retrieval / total_expected_retrieval) if total_expected_retrieval else 1.0
+    )
     precision = tp / (tp + fp) if (tp + fp) else 0.0
     recall = tp / (tp + fn) if (tp + fn) else 0.0
     f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0

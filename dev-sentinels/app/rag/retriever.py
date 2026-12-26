@@ -16,9 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 class EmbeddingClient(Protocol):
-    def embed_documents(
-        self, texts: list[str], *, task_type: str
-    ) -> list[list[float]]: ...
+    def embed_documents(self, texts: list[str], *, task_type: str) -> list[list[float]]: ...
 
     def embed_query(self, text: str, *, task_type: str) -> list[float]: ...
 
@@ -275,12 +273,16 @@ class BM25Retriever(BaseRetriever):
             if imported_lower & chunk_imports_lower:
                 boost += 1.5
                 reasons.append("shared_import")
-            elif any(stem and any(stem in imp for imp in chunk_imports_lower) for stem in changed_stems):
+            elif any(
+                stem and any(stem in imp for imp in chunk_imports_lower) for stem in changed_stems
+            ):
                 boost += 2.0
                 reasons.append("imports_changed_module")
 
             # Boost associated tests
-            if chunk.is_test and (caller_hits or any(stem in chunk.content.lower() for stem in changed_stems if stem)):
+            if chunk.is_test and (
+                caller_hits or any(stem in chunk.content.lower() for stem in changed_stems if stem)
+            ):
                 boost += 2.0
                 reasons.append("related_test")
 
@@ -467,5 +469,7 @@ class HybridRetriever(BaseRetriever):
             for chunk_id, score in fused_scores.items()
             if chunk_id in chunks_by_id
         ]
-        fused.sort(key=lambda result: (-result.score, result.chunk.file_path, result.chunk.start_line))
+        fused.sort(
+            key=lambda result: (-result.score, result.chunk.file_path, result.chunk.start_line)
+        )
         return fused[:top_k]
