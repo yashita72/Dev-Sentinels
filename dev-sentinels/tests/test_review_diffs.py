@@ -9,14 +9,24 @@ from app.services import github_service
 
 
 def patch(path):
-    return f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-before\n+after\n"
+    return (
+        f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-before\n+after\n"
+    )
 
 
 source = patch("src/keep this.js") + patch("src/distribution/file.js")
-generated = "".join(patch(path) for path in (
-    "package-lock.json", "web/yarn.lock", "web/pnpm-lock.yaml", "api/poetry.lock",
-    "assets/vendor.min.js", "dist/index.js", "web/dist/bundle.css",
-))
+generated = "".join(
+    patch(path)
+    for path in (
+        "package-lock.json",
+        "web/yarn.lock",
+        "web/pnpm-lock.yaml",
+        "api/poetry.lock",
+        "assets/vendor.min.js",
+        "dist/index.js",
+        "web/dist/bundle.css",
+    )
+)
 mixed = generated + source
 
 
@@ -26,7 +36,9 @@ async def test_github_review_keeps_only_source(monkeypatch):
     client.__aenter__.return_value = client
     client.get.return_value = SimpleNamespace(status_code=200, text=mixed)
     monkeypatch.setattr(github_service.httpx, "AsyncClient", lambda **kwargs: client)
-    monkeypatch.setattr(github_service, "get_settings", lambda: SimpleNamespace(GITHUB_TOKEN="test"))
+    monkeypatch.setattr(
+        github_service, "get_settings", lambda: SimpleNamespace(GITHUB_TOKEN="test")
+    )
     assert await github_service.GitHubService().fetch_pr_diff("owner/repo", 1) == source
 
 

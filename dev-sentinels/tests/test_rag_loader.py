@@ -1,7 +1,6 @@
 import subprocess
 from pathlib import Path
 
-import pytest
 
 from app.rag.loader import RepositoryLoader, is_sensitive_or_excluded_path
 

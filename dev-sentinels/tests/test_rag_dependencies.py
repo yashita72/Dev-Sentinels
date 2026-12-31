@@ -238,7 +238,12 @@ def test_is_call_compatible_matches_inspect_signature_bind():
         ),
         (
             "def f(a=1, *, b): return a, b",
-            [("f(b=2)", (), {"b": 2}), ("f(1)", (1,), {}), ("f()", (), {}), ("f(1, b=2)", (1,), {"b": 2})],
+            [
+                ("f(b=2)", (), {"b": 2}),
+                ("f(1)", (1,), {}),
+                ("f()", (), {}),
+                ("f(1, b=2)", (1,), {"b": 2}),
+            ],
         ),
         (
             "def f(a, *args, **kwargs): return a",
@@ -265,4 +270,6 @@ def test_is_call_compatible_matches_inspect_signature_bind():
                 expected_compatible = False
 
             actual_compatible = _is_call_compatible(ast_sig, _parse_call(call_src)) is None
-            assert actual_compatible is expected_compatible, f"Mismatch for {func_src} with {call_src}"
+            assert actual_compatible is expected_compatible, (
+                f"Mismatch for {func_src} with {call_src}"
+            )

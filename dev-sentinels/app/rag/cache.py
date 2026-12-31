@@ -102,7 +102,11 @@ class RepositoryIndexCache:
             return list(embed_texts(texts))
 
         with self._lock:
-            vectors = {key: self._embedding_entries[key] for key in set(keys) if key in self._embedding_entries}
+            vectors = {
+                key: self._embedding_entries[key]
+                for key in set(keys)
+                if key in self._embedding_entries
+            }
             for key in vectors:
                 self._embedding_entries.move_to_end(key)
 
@@ -115,10 +119,7 @@ class RepositoryIndexCache:
             embedded = embed_texts(list(missing.values()))
             if len(embedded) != len(missing):
                 raise ValueError("Embedding client returned an unexpected number of vectors")
-            new_vectors = {
-                key: array("f", vector)
-                for key, vector in zip(missing, embedded)
-            }
+            new_vectors = {key: array("f", vector) for key, vector in zip(missing, embedded)}
             with self._lock:
                 for key, vector in new_vectors.items():
                     self._embedding_entries[key] = vector
@@ -150,7 +151,9 @@ class RepositoryIndexCache:
             head_sha = loader.get_head_sha()
             is_dirty = loader.has_dirty_working_tree()
         except Exception as exc:
-            logger.warning("Failed to inspect git state for cache; bypassing cache (%s)", type(exc).__name__)
+            logger.warning(
+                "Failed to inspect git state for cache; bypassing cache (%s)", type(exc).__name__
+            )
             head_sha = None
             is_dirty = True
 

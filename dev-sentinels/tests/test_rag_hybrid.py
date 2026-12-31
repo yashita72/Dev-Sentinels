@@ -68,9 +68,13 @@ def test_embedding_lru_reuses_unchanged_chunk_vectors():
     first_client = MockEmbeddings()
     second_client = MockEmbeddings()
 
-    first = HybridRetriever(embedding_client=first_client, embedding_cache=cache.get_chunk_embeddings)
+    first = HybridRetriever(
+        embedding_client=first_client, embedding_cache=cache.get_chunk_embeddings
+    )
     first.index([unchanged])
-    second = HybridRetriever(embedding_client=second_client, embedding_cache=cache.get_chunk_embeddings)
+    second = HybridRetriever(
+        embedding_client=second_client, embedding_cache=cache.get_chunk_embeddings
+    )
     second.index([unchanged, added])
 
     assert len(first_client.document_batches[0]) == 1

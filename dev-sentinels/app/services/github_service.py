@@ -79,9 +79,7 @@ class GitHubService:
         Returns:
             True if the comment was updated or created, False otherwise.
         """
-        comments_url = (
-            f"{GITHUB_API_URL}/repos/{repo_full_name}/issues/{pr_number}/comments"
-        )
+        comments_url = f"{GITHUB_API_URL}/repos/{repo_full_name}/issues/{pr_number}/comments"
         try:
             async with httpx.AsyncClient(timeout=30.0) as http_client:
                 page = 1
@@ -273,4 +271,3 @@ class GitHubService:
             max_file_bytes=max_file_bytes,
             max_total_bytes=max_total_bytes,
         )
-

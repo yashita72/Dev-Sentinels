@@ -35,9 +35,8 @@ def is_test_file(file_path: str) -> bool:
     name_lower = posix.name.lower()
     if any(part in {"test", "tests", "__tests__", "spec", "specs"} for part in parts_lower[:-1]):
         return True
-    return (
-        name_lower.startswith("test_")
-        or name_lower.endswith(("_test.py", ".test.js", ".test.ts", ".spec.js", ".spec.ts", "_test.go"))
+    return name_lower.startswith("test_") or name_lower.endswith(
+        ("_test.py", ".test.js", ".test.ts", ".spec.js", ".spec.ts", "_test.go")
     )
 
 
@@ -240,7 +239,12 @@ class CodeChunker:
                         # Large class without methods: split by lines
                         chunks.extend(
                             self._chunk_line_slice(
-                                loaded_file, lines, start, end, symbol_name=node.name, symbol_type="class"
+                                loaded_file,
+                                lines,
+                                start,
+                                end,
+                                symbol_name=node.name,
+                                symbol_type="class",
                             )
                         )
                 covered_ranges.append((start, end))

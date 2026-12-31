@@ -50,6 +50,7 @@ def github_client(monkeypatch):
         "get_settings",
         lambda: SimpleNamespace(GITHUB_TOKEN="test-token"),
     )
+
     def create_client(*args, **kwargs):
         return client
 
@@ -61,9 +62,7 @@ def github_client(monkeypatch):
 @pytest.mark.asyncio
 async def test_existing_review_comment_is_updated(github_client):
     service = github_service.GitHubService()
-    github_client.comments = [
-        {"id": 42, "body": "Existing review\n<!-- devsentinels-review -->"}
-    ]
+    github_client.comments = [{"id": 42, "body": "Existing review\n<!-- devsentinels-review -->"}]
 
     success = await service.post_pr_comment("owner/repo", 7, "Updated review")
 

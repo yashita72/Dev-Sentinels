@@ -17,10 +17,7 @@ from app.services.github_service import GitHubService
 from app.agents.graph import review_graph, PRReviewState
 
 # Setup Logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("dev_sentinels")
 
 
@@ -40,7 +37,7 @@ app = FastAPI(
     title="DevSentinels",
     description="Automated AI Multi-Agent GitHub PR Review and Security Auditing System",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
 )
 
 # CORS Configuration
@@ -78,10 +75,12 @@ async def process_pr_review_task(
             return
 
         settings = get_settings()
-        should_fetch_snapshot = bool(
-            getattr(settings, "REPO_CONTEXT_ENABLED", False) and head_sha
-        )
-        if should_fetch_snapshot and is_private and not getattr(settings, "RAG_ALLOW_PRIVATE_REPOS", False):
+        should_fetch_snapshot = bool(getattr(settings, "REPO_CONTEXT_ENABLED", False) and head_sha)
+        if (
+            should_fetch_snapshot
+            and is_private
+            and not getattr(settings, "RAG_ALLOW_PRIVATE_REPOS", False)
+        ):
             logger.warning(
                 "Skipping repository context retrieval for private repository %s#%s: "
                 "RAG_ALLOW_PRIVATE_REPOS is disabled.",
@@ -164,7 +163,7 @@ async def root():
         "status": "online",
         "docs": "/docs",
         "health": "/health",
-        "webhook_endpoint": "/api/webhook/github"
+        "webhook_endpoint": "/api/webhook/github",
     }
 
 
@@ -173,11 +172,7 @@ async def health_check():
     """
     Liveness and readiness health check endpoint.
     """
-    return {
-        "status": "healthy",
-        "service": "DevSentinels",
-        "version": "1.0.0"
-    }
+    return {"status": "healthy", "service": "DevSentinels", "version": "1.0.0"}
 
 
 @app.post("/api/webhook/github", status_code=status.HTTP_202_ACCEPTED)
@@ -185,7 +180,7 @@ async def github_webhook_endpoint(
     request: Request,
     background_tasks: BackgroundTasks,
     x_hub_signature_256: str = Header(None),
-    x_github_event: str = Header(None)
+    x_github_event: str = Header(None),
 ):
     """
     Secure GitHub Webhook ingestion endpoint.
@@ -199,7 +194,7 @@ async def github_webhook_endpoint(
         logger.warning("Rejected webhook request: Invalid HMAC signature")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or missing X-Hub-Signature-256 webhook signature"
+            detail="Invalid or missing X-Hub-Signature-256 webhook signature",
         )
 
     # 2. Inspect GitHub Event Header
@@ -207,14 +202,14 @@ async def github_webhook_endpoint(
         logger.info("Received GitHub ping event. Connection verified successfully.")
         return JSONResponse(
             status_code=status.HTTP_200_OK,
-            content={"status": "pong", "message": "Webhook setup verified successfully"}
+            content={"status": "pong", "message": "Webhook setup verified successfully"},
         )
 
     if x_github_event != "pull_request":
         logger.info(f"Ignoring unsupported event type: '{x_github_event}'")
         return JSONResponse(
             status_code=status.HTTP_200_OK,
-            content={"status": "ignored", "message": f"Event '{x_github_event}' not processed"}
+            content={"status": "ignored", "message": f"Event '{x_github_event}' not processed"},
         )
 
     # 3. Parse JSON Body
@@ -222,14 +217,16 @@ async def github_webhook_endpoint(
         payload = await request.json()
     except Exception as exc:
         logger.error(f"Failed to parse webhook JSON payload: {exc}")
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Malformed JSON payload")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Malformed JSON payload"
+        )
 
     # 4. Extract PR Information
     pr_info = webhook_handler.parse_pull_request_payload(payload)
     if not pr_info:
         return JSONResponse(
             status_code=status.HTTP_200_OK,
-            content={"status": "skipped", "message": "Action not targeted for automated review"}
+            content={"status": "skipped", "message": "Action not targeted for automated review"},
         )
 
     # 5. Queue asynchronous AI review via FastAPI BackgroundTasks
@@ -247,6 +244,5 @@ async def github_webhook_endpoint(
     return {
         "status": "queued",
         "message": f"PR review queued for {pr_info.repo_full_name}#{pr_info.pr_number}",
-        "action": pr_info.action
+        "action": pr_info.action,
     }
-

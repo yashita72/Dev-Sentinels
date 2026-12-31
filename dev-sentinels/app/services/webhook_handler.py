@@ -18,12 +18,15 @@ class PullRequestEventInfo(BaseModel):
     """
     Normalized data extracted from GitHub pull_request payload.
     """
+
     action: str = Field(..., description="Action name e.g. opened, synchronize")
     pr_number: int = Field(..., description="PR number")
     pr_title: str = Field(..., description="PR title")
     pr_author: str = Field(..., description="Username of author who created PR")
     repo_full_name: str = Field(..., description="Full repository name 'owner/repo'")
-    head_repo_full_name: str = Field(default="", description="Head repository 'owner/repo' (may differ for forks)")
+    head_repo_full_name: str = Field(
+        default="", description="Head repository 'owner/repo' (may differ for forks)"
+    )
     head_sha: str = Field(default="", description="PR head commit SHA")
     is_private: bool = Field(default=False, description="Whether the target repository is private")
 
@@ -62,11 +65,9 @@ class WebhookHandler:
             logger.warning("Invalid signature prefix in X-Hub-Signature-256 header.")
             return False
 
-        provided_signature = signature_header[len("sha256="):]
+        provided_signature = signature_header[len("sha256=") :]
         computed_signature = hmac.new(
-            key=self.secret.encode("utf-8"),
-            msg=raw_body,
-            digestmod=hashlib.sha256
+            key=self.secret.encode("utf-8"), msg=raw_body, digestmod=hashlib.sha256
         ).hexdigest()
 
         # Constant-time comparison to prevent timing attacks
@@ -87,7 +88,9 @@ class WebhookHandler:
         repo_data = payload.get("repository")
 
         if not pr_data or not repo_data:
-            logger.warning("Payload does not contain expected pull_request or repository structures.")
+            logger.warning(
+                "Payload does not contain expected pull_request or repository structures."
+            )
             return None
 
         # Filter supported PR actions
@@ -108,4 +111,3 @@ class WebhookHandler:
             head_sha=head_info.get("sha", ""),
             is_private=bool(repo_data.get("private", False)),
         )
-

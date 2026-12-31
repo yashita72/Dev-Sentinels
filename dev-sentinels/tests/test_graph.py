@@ -174,9 +174,12 @@ async def test_structured_helper_returns_validated_review(monkeypatch):
 
 
 def test_list_response_content_is_normalized():
-    assert graph._normalize_response_content(
-        [" first ", {"type": "text", "text": "second"}, {"type": "image", "data": "ignored"}]
-    ) == "first\nsecond"
+    assert (
+        graph._normalize_response_content(
+            [" first ", {"type": "text", "text": "second"}, {"type": "image", "data": "ignored"}]
+        )
+        == "first\nsecond"
+    )
 
 
 def _initial_state():
@@ -211,7 +214,10 @@ async def test_multi_agent_graph_populates_markdown_summary(monkeypatch):
     summary = result["final_summary"]
     assert summary.startswith("<!-- devsentinels-review -->")
     assert "## DevSentinels PR Review" in summary
-    assert "**PR #12** · **Author:** @contributor · **Repo:** `owner/repository` · **Mode:** Multi Agent" in summary
+    assert (
+        "**PR #12** · **Author:** @contributor · **Repo:** `owner/repository` · **Mode:** Multi Agent"
+        in summary
+    )
     assert "| Bug & Logic | Action Required |" in summary
     assert "| Security & Secrets | Action Required |" in summary
     assert "| Refactoring & Performance | Action Required |" in summary

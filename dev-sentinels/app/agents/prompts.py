@@ -67,4 +67,3 @@ SINGLE_CALL_REVIEW_PROMPT = f"""Review the supplied pull request diff from three
 Return a distinct, concise Markdown review for each perspective in the corresponding
 structured output fields.
 """
-

@@ -49,7 +49,9 @@ def _create_sample_repo(repo_dir: Path) -> str:
         "def calculate_discount(price: float, rate: float, vip: bool) -> float:\n    return price * (1.0 - rate)\n",
         encoding="utf-8",
     )
-    diff = subprocess.check_output(["git", "-C", str(repo_dir), "diff"], text=True, encoding="utf-8")
+    diff = subprocess.check_output(
+        ["git", "-C", str(repo_dir), "diff"], text=True, encoding="utf-8"
+    )
     return diff
 
 
@@ -57,7 +59,9 @@ def _create_sample_repo(repo_dir: Path) -> str:
 async def test_multi_agent_retrieves_context_once_and_shares_across_agents(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     diff = _create_sample_repo(repo)
-    monkeypatch.setattr(graph, "get_settings", lambda: _settings("multi_agent", repo_context_enabled=True))
+    monkeypatch.setattr(
+        graph, "get_settings", lambda: _settings("multi_agent", repo_context_enabled=True)
+    )
 
     retrieval_calls = 0
     original_builder = graph._build_repository_context_sync
@@ -106,7 +110,9 @@ async def test_multi_agent_retrieves_context_once_and_shares_across_agents(tmp_p
 async def test_single_call_mode_receives_repo_context(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     diff = _create_sample_repo(repo)
-    monkeypatch.setattr(graph, "get_settings", lambda: _settings("single_call", repo_context_enabled=True))
+    monkeypatch.setattr(
+        graph, "get_settings", lambda: _settings("single_call", repo_context_enabled=True)
+    )
 
     prompts_seen = []
 
@@ -146,7 +152,9 @@ async def test_single_call_mode_receives_repo_context(tmp_path, monkeypatch):
 async def test_disabled_rag_and_retrieval_failure_fallback(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     diff = _create_sample_repo(repo)
-    monkeypatch.setattr(graph, "get_settings", lambda: _settings("multi_agent", repo_context_enabled=False))
+    monkeypatch.setattr(
+        graph, "get_settings", lambda: _settings("multi_agent", repo_context_enabled=False)
+    )
 
     prompts_seen = []
 
@@ -217,7 +225,9 @@ def test_cli_flag_precedence_and_validation(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "get_settings", lambda: _settings(repo_context_enabled=True))
 
     # Conflicting flags rejected
-    monkeypatch.setattr(sys, "argv", ["app.cli", "review", "--enable-repo-context", "--no-repo-context"])
+    monkeypatch.setattr(
+        sys, "argv", ["app.cli", "review", "--enable-repo-context", "--no-repo-context"]
+    )
     with pytest.raises(SystemExit) as exc:
         cli.main()
     assert exc.value.code == 2
@@ -229,7 +239,9 @@ def test_cli_flag_precedence_and_validation(tmp_path, monkeypatch, capsys):
     assert exc.value.code == 2
 
     # --no-repo-context overrides env REPO_CONTEXT_ENABLED=True
-    monkeypatch.setattr(sys, "argv", ["app.cli", "review", "--repo-path", str(repo), "--no-repo-context"])
+    monkeypatch.setattr(
+        sys, "argv", ["app.cli", "review", "--repo-path", str(repo), "--no-repo-context"]
+    )
     assert cli.main() == 0
     assert captured_calls[-1][2] is False
     capsys.readouterr()
@@ -279,19 +291,14 @@ def test_cli_diff_matches_repo_root_for_deletion_only_and_mixed_diffs(tmp_path, 
 
     # Plain unified deletion-only diff (no `diff --git` header)
     plain_deletion_diff = (
-        "--- gone_dir/obsolete.py\n"
-        "+++ /dev/null\n"
-        "@@ -1,2 +0,0 @@\n"
-        "-def old():\n"
-        "-    return 1\n"
+        "--- gone_dir/obsolete.py\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-def old():\n-    return 1\n"
     )
     assert cli._diff_matches_repo_root(plain_deletion_diff, repo) is True
 
     # Mixed modified + deleted diff
     mixed_diff = (
         "diff --git a/keep.py b/keep.py\n"
-        "--- a/keep.py\n+++ b/keep.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n"
-        + deletion_diff
+        "--- a/keep.py\n+++ b/keep.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n" + deletion_diff
     )
     assert cli._diff_matches_repo_root(mixed_diff, repo) is True
 
